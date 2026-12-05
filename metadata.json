@@ -1,0 +1,6 @@
+{
+  "name": "CutePics Walls",
+  "description": "Curated wallpaper and screensaver gallery fetching images from cutepics.24x7.hk with Glide, offline device storage, MediaStore downloads, and Android DreamService support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

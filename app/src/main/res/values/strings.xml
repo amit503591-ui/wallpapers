@@ -1,0 +1,98 @@
+<resources>
+    <string name="app_name">CutePics Walls</string>
+    <string name="dream_service_label">CutePics Screensaver</string>
+
+    <!-- Navigation -->
+    <string name="nav_explore">Explore</string>
+    <string name="nav_saved">Offline</string>
+    <string name="nav_screensaver">Screensaver</string>
+
+    <!-- Explore -->
+    <string name="explore_subtitle">Live from cutepics.24x7.hk</string>
+    <string name="search_placeholder">Search wallpapers or categories…</string>
+    <string name="category_all">All</string>
+    <string name="refresh_action">Refresh gallery</string>
+    <string name="load_more">Load more wallpapers</string>
+    <string name="loading_wallpapers">Fetching wallpapers from cutepics.24x7.hk…</string>
+    <string name="empty_gallery_title">No wallpapers loaded yet</string>
+    <string name="empty_gallery_body">Pull to refresh or check your HTTPS connection to cutepics.24x7.hk. Offline saved wallpapers remain available anytime.</string>
+    <string name="retry_action">Retry</string>
+    <string name="view_offline_action">Open Offline Vault</string>
+
+    <!-- Saved / Offline -->
+    <string name="saved_title">Offline Vault</string>
+    <string name="saved_subtitle">Stored locally for instant offline access</string>
+    <string name="filter_all_saved">All Saved</string>
+    <string name="filter_favorites">Favorites</string>
+    <string name="filter_screensaver">In Screensaver</string>
+    <string name="import_photo_action">Import Photo</string>
+    <string name="empty_saved_title">Your offline vault is empty</string>
+    <string name="empty_saved_body">Save wallpapers from Explore or import photos via Android Photo Picker to keep them offline and use them in your screensaver.</string>
+    <string name="badge_offline">Offline</string>
+    <string name="badge_gallery">In Gallery</string>
+
+    <!-- Detail & Actions -->
+    <string name="action_save_offline">Save Offline</string>
+    <string name="action_saved_offline">Saved</string>
+    <string name="action_download">Download</string>
+    <string name="action_set_wallpaper">Set Wall</string>
+    <string name="action_share">Share</string>
+    <string name="action_delete_offline">Remove Offline</string>
+    <string name="sheet_apply_title">Apply Wallpaper</string>
+    <string name="apply_home_screen">Home Screen</string>
+    <string name="apply_lock_screen">Lock Screen</string>
+    <string name="apply_both_screens">Home &amp; Lock Screens</string>
+    <string name="apply_system_crop">System Crop &amp; Set</string>
+    <string name="apply_add_screensaver">Include in Screensaver</string>
+    <string name="apply_remove_screensaver">Remove from Screensaver</string>
+    <string name="apply_open_screensaver_settings">Open System Screensaver Settings</string>
+
+    <!-- Screensaver -->
+    <string name="screensaver_title">Ambient Screensaver</string>
+    <string name="screensaver_subtitle">Android DreamService slideshow while docked or charging</string>
+    <string name="screensaver_activate_cta">Activate System Screensaver</string>
+    <string name="screensaver_preview_cta">Live Preview</string>
+    <string name="screensaver_interval_label">Slide Interval</string>
+    <string name="screensaver_clock_label">Show Ambient Clock</string>
+    <string name="screensaver_clock_desc">Display subtle time and date over artwork</string>
+    <string name="screensaver_shuffle_label">Shuffle Playlist</string>
+    <string name="screensaver_shuffle_desc">Randomize order of saved wallpapers</string>
+    <string name="screensaver_queue_title">Screensaver Playlist</string>
+    <string name="screensaver_empty_hint">Save at least one wallpaper offline to power your screensaver.</string>
+
+    <!-- Play Protect & Safety -->
+    <string name="safety_card_title">Privacy &amp; Play Protect Ready</string>
+    <string name="safety_https_only">HTTPS-only network security enforced</string>
+    <string name="safety_scoped_storage">Zero broad storage permissions (Scoped MediaStore &amp; Photo Picker)</string>
+    <string name="safety_clear_cache">Clear Glide Image Cache</string>
+
+    <!-- Status Messages -->
+    <string name="msg_saved_offline">Saved offline to device vault</string>
+    <string name="msg_removed_offline">Removed from offline vault</string>
+    <string name="msg_downloaded_gallery">Downloaded to Pictures/CutePics Walls</string>
+    <string name="msg_wallpaper_applied">Wallpaper applied successfully</string>
+    <string name="msg_cache_cleared">Image cache cleared</string>
+    <string name="msg_dream_settings_unavailable">Open Android Settings → Display → Screen saver to enable CutePics Screensaver</string>
+    <string name="msg_imported_photo">Imported photo to Offline Vault</string>
+
+    <!-- Content descriptions -->
+    <string name="cd_back">Navigate back</string>
+    <string name="cd_search">Search wallpapers</string>
+    <string name="cd_clear_search">Clear search query</string>
+    <string name="cd_favorite">Toggle favorite</string>
+    <string name="cd_wallpaper_image">Wallpaper artwork</string>
+    <string name="cd_empty_illustration">Wallpaper gallery illustration</string>
+    <string name="cd_toggle_screensaver">Toggle screensaver inclusion</string>
+
+    <!-- Header, Footer & Ad Space -->
+    <string name="header_pull_hint">Pull down to refresh</string>
+    <string name="header_synced_at">Updated %1$s</string>
+    <string name="footer_source_note">Curated wallpapers sourced over HTTPS from cutepics.24x7.hk</string>
+    <string name="footer_version_badge">CutePics Walls • v1.0 • Play Protect Ready</string>
+    <string name="footer_back_to_top">Back to top</string>
+    <string name="ad_badge_label">Ad</string>
+    <string name="ad_space_placeholder_title">Ad Space • Adaptive Banner</string>
+    <string name="ad_space_placeholder_subtitle">Google Mobile Ads ready</string>
+    <string name="ad_inline_label">Sponsored • Ad Space</string>
+    <string name="msg_vault_refreshed">Offline vault verified</string>
+</resources>
