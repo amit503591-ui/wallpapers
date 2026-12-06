@@ -168,16 +168,8 @@ private fun CutePicsWallsScaffold(
             Intent(Settings.ACTION_DREAM_SETTINGS),
             Intent(Settings.ACTION_DISPLAY_SETTINGS)
         )
-        var launched = false
-        for (intent in intents) {
-            val resolved = intent.resolveActivity(context.packageManager)
-            if (resolved != null) {
-                runCatching {
-                    context.startActivity(intent)
-                    launched = true
-                }
-                if (launched) break
-            }
+        val launched = intents.any { intent ->
+            runCatching { context.startActivity(intent) }.isSuccess
         }
         if (!launched) {
             coroutineScope.launch {

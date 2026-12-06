@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
@@ -692,7 +693,7 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
                 else -> item.imageUrl
             }
             _events.tryEmit(
-                UiEvent.LaunchIntent(Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)))
+                UiEvent.LaunchIntent(Intent(Intent.ACTION_VIEW, webUrl.toUri()))
             )
         }
     }

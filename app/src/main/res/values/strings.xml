@@ -85,14 +85,11 @@
     <string name="cd_toggle_screensaver">Toggle screensaver inclusion</string>
 
     <!-- Header, Footer & Ad Space -->
-    <string name="header_pull_hint">Pull down to refresh</string>
-    <string name="header_synced_at">Updated %1$s</string>
     <string name="footer_source_note">Curated wallpapers sourced over HTTPS from cutepics.24x7.hk</string>
     <string name="footer_version_badge">CutePics Walls • v1.0 • Play Protect Ready</string>
     <string name="footer_back_to_top">Back to top</string>
     <string name="ad_badge_label">Ad</string>
     <string name="ad_space_placeholder_title">Ad Space • Adaptive Banner</string>
-    <string name="ad_space_placeholder_subtitle">Google Mobile Ads ready</string>
     <string name="ad_inline_label">Sponsored • Ad Space</string>
     <string name="msg_vault_refreshed">Offline vault verified</string>
 

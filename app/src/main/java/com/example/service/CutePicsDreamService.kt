@@ -16,6 +16,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.res.ResourcesCompat
+import androidx.core.graphics.toColorInt
 import com.bumptech.glide.Glide
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.example.R
@@ -83,7 +84,7 @@ class CutePicsDreamService : DreamService() {
 
     private fun buildDreamContentView(): View {
         val root = FrameLayout(this).apply {
-            setBackgroundColor(Color.parseColor("#0E0E12"))
+            setBackgroundColor("#000000".toColorInt())
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT
@@ -111,8 +112,8 @@ class CutePicsDreamService : DreamService() {
             background = GradientDrawable(
                 GradientDrawable.Orientation.BOTTOM_TOP,
                 intArrayOf(
-                    Color.parseColor("#CC0E0E12"),
-                    Color.parseColor("#330E0E12"),
+                    "#CC000000".toColorInt(),
+                    "#33000000".toColorInt(),
                     Color.TRANSPARENT
                 )
             )
@@ -132,21 +133,21 @@ class CutePicsDreamService : DreamService() {
         }.getOrNull() ?: Typeface.SANS_SERIF
 
         timeTextView = TextView(this).apply {
-            setTextColor(Color.parseColor("#F7F5F2"))
+            setTextColor("#F7F5F2".toColorInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 58f)
             typeface = Typeface.create(displayFont, Typeface.BOLD)
-            setShadowLayer(12f, 0f, 4f, Color.parseColor("#99000000"))
+            setShadowLayer(12f, 0f, 4f, "#99000000".toColorInt())
         }
 
         dateTextView = TextView(this).apply {
-            setTextColor(Color.parseColor("#D8D5E0"))
+            setTextColor("#D8D5E0".toColorInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
             typeface = bodyFont
-            setShadowLayer(8f, 0f, 2f, Color.parseColor("#99000000"))
+            setShadowLayer(8f, 0f, 2f, "#99000000".toColorInt())
         }
 
         captionTextView = TextView(this).apply {
-            setTextColor(Color.parseColor("#FFB870"))
+            setTextColor("#FFB870".toColorInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             typeface = bodyFont
             setPadding(0, dpToPx(8), 0, 0)
@@ -246,12 +247,7 @@ class CutePicsDreamService : DreamService() {
 
                 showingPrimary = !showingPrimary
                 index++
-
-                if (playlist.size == 1) {
-                    delay(intervalMs)
-                } else {
-                    delay(intervalMs)
-                }
+                delay(intervalMs)
             }
         }
     }

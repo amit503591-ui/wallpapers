@@ -1,5 +1,6 @@
 package com.example.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.util.Log
 import com.bumptech.glide.Glide
@@ -34,6 +35,7 @@ object GlideCacheConfig {
     @Volatile
     private var isInitialized = false
 
+    @SuppressLint("VisibleForTests")
     fun initialize(context: Context) {
         if (isInitialized) return
         synchronized(this) {
