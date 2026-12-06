@@ -30,6 +30,18 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
+      - name: Prepare debug keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore -storepass android \
+                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
       - name: Run unit tests
         run: gradle :app:testDebugUnitTest --stacktrace
 
@@ -111,6 +123,19 @@ jobs:
             "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
           else
             echo "::warning::apksigner binary not found in ANDROID_HOME/build-tools"
+          fi
+
+      - name: Prepare debug keystore (fallback build)
+        if: steps.check_secrets.outputs.has_signing != 'true'
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              base64 --decode debug.keystore.base64 > debug.keystore
+            else
+              keytool -genkeypair -v -keystore debug.keystore -storepass android \
+                -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 \
+                -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
           fi
 
       - name: Build debug APK fallback (when signing secrets not yet added)

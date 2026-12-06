@@ -90,6 +90,9 @@ A native Android **Wallpaper Studio, Offline Vault, and Ambient Screensaver** bu
 Requires **JDK 21** and **Gradle 9.3.1** (or Android Studio Meerkat / Narwhal+).
 
 ```bash
+# Decode debug keystore once after cloning (gitignored binary file)
+base64 --decode debug.keystore.base64 > debug.keystore
+
 # Build Debug APK
 gradle :app:assembleDebug
 

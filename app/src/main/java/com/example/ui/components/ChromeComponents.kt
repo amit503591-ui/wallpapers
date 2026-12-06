@@ -3,7 +3,11 @@ package com.example.ui.components
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Message
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
@@ -39,14 +43,15 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -307,8 +312,8 @@ private const val FOOTER_AD_HTML = """<!DOCTYPE html>
 fun FooterWebAdSlot(
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val isPreview = LocalInspectionMode.current
+    var rendererCrashed by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
@@ -346,7 +351,7 @@ fun FooterWebAdSlot(
                 .fillMaxWidth()
                 .height(64.dp)
         ) {
-            if (isPreview) {
+            if (isPreview || rendererCrashed) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
                         text = stringResource(R.string.ad_space_placeholder_title),
@@ -355,99 +360,115 @@ fun FooterWebAdSlot(
                     )
                 }
             } else {
-                val webView = remember(context) {
-                    WebView(context).apply {
-                        setBackgroundColor(AndroidColor.TRANSPARENT)
-                        isVerticalScrollBarEnabled = false
-                        isHorizontalScrollBarEnabled = false
-                        overScrollMode = WebView.OVER_SCROLL_NEVER
-
-                        settings.apply {
-                            javaScriptEnabled = true
-                            domStorageEnabled = false
-                            allowFileAccess = false
-                            allowContentAccess = false
-                            @Suppress("DEPRECATION")
-                            allowFileAccessFromFileURLs = false
-                            @Suppress("DEPRECATION")
-                            allowUniversalAccessFromFileURLs = false
-                            @Suppress("DEPRECATION")
-                            setGeolocationEnabled(false)
-                            javaScriptCanOpenWindowsAutomatically = false
-                            setSupportMultipleWindows(true)
-                            useWideViewPort = true
-                            loadWithOverviewMode = true
-                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                            cacheMode = WebSettings.LOAD_DEFAULT
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?
-                            ): Boolean {
-                                val targetUri = request?.url ?: return true
-                                val isHttps = targetUri.scheme.equals("https", ignoreCase = true)
-                                // Block automatic background redirects and non-HTTPS schemes;
-                                // only open explicit user-tapped HTTPS URLs in the external browser.
-                                if (isHttps && request.hasGesture()) {
-                                    runCatching {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, targetUri))
-                                    }
-                                }
-                                return true
+                AndroidView(
+                    factory = { viewContext ->
+                        WebView(viewContext).apply {
+                            setBackgroundColor(AndroidColor.TRANSPARENT)
+                            // Software layer prevents Chromium GPU renderer crashes inside Compose Lazy lists
+                            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                            isVerticalScrollBarEnabled = false
+                            isHorizontalScrollBarEnabled = false
+                            overScrollMode = WebView.OVER_SCROLL_NEVER
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_WAIVED, false)
                             }
-                        }
 
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onCreateWindow(
-                                view: WebView?,
-                                isDialog: Boolean,
-                                isUserGesture: Boolean,
-                                resultMsg: Message?
-                            ): Boolean {
-                                if (isUserGesture) {
-                                    val extra = view?.hitTestResult?.extra
-                                    val uri = extra?.let { runCatching { it.toUri() }.getOrNull() }
-                                    if (uri != null && uri.scheme.equals("https", ignoreCase = true)) {
+                            settings.apply {
+                                javaScriptEnabled = true
+                                domStorageEnabled = false
+                                allowFileAccess = false
+                                allowContentAccess = false
+                                @Suppress("DEPRECATION")
+                                allowFileAccessFromFileURLs = false
+                                @Suppress("DEPRECATION")
+                                allowUniversalAccessFromFileURLs = false
+                                @Suppress("DEPRECATION")
+                                setGeolocationEnabled(false)
+                                javaScriptCanOpenWindowsAutomatically = false
+                                setSupportMultipleWindows(true)
+                                useWideViewPort = true
+                                loadWithOverviewMode = true
+                                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                                cacheMode = WebSettings.LOAD_DEFAULT
+                            }
+
+                            webViewClient = object : WebViewClient() {
+                                override fun shouldOverrideUrlLoading(
+                                    view: WebView?,
+                                    request: WebResourceRequest?
+                                ): Boolean {
+                                    val targetUri = request?.url ?: return true
+                                    val isHttps = targetUri.scheme.equals("https", ignoreCase = true)
+                                    // Block automatic background redirects and non-HTTPS schemes;
+                                    // only open explicit user-tapped HTTPS URLs in the external browser.
+                                    if (isHttps && request.hasGesture()) {
                                         runCatching {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                            viewContext.startActivity(Intent(Intent.ACTION_VIEW, targetUri))
                                         }
                                     }
+                                    return true
                                 }
-                                return false
+
+                                override fun onRenderProcessGone(
+                                    view: WebView?,
+                                    detail: RenderProcessGoneDetail?
+                                ): Boolean {
+                                    // Gracefully absorb Chromium renderer termination so the host app never crashes
+                                    rendererCrashed = true
+                                    view?.let { safelyDestroyWebView(it) }
+                                    return true
+                                }
                             }
+
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onCreateWindow(
+                                    view: WebView?,
+                                    isDialog: Boolean,
+                                    isUserGesture: Boolean,
+                                    resultMsg: Message?
+                                ): Boolean {
+                                    if (isUserGesture) {
+                                        val extra = view?.hitTestResult?.extra
+                                        val uri = extra?.let { runCatching { it.toUri() }.getOrNull() }
+                                        if (uri != null && uri.scheme.equals("https", ignoreCase = true)) {
+                                            runCatching {
+                                                viewContext.startActivity(Intent(Intent.ACTION_VIEW, uri))
+                                            }
+                                        }
+                                    }
+                                    return false
+                                }
+                            }
+
+                            loadDataWithBaseURL(
+                                "https://cutepics.24x7.hk/",
+                                FOOTER_AD_HTML,
+                                "text/html",
+                                "UTF-8",
+                                null
+                            )
                         }
-
-                        loadDataWithBaseURL(
-                            "https://cutepics.24x7.hk/",
-                            FOOTER_AD_HTML,
-                            "text/html",
-                            "UTF-8",
-                            null
-                        )
-                    }
-                }
-
-                DisposableEffect(webView) {
-                    onDispose {
-                        runCatching {
-                            webView.stopLoading()
-                            webView.loadUrl("about:blank")
-                            webView.clearHistory()
-                            webView.removeAllViews()
-                            webView.destroy()
-                        }
-                    }
-                }
-
-                AndroidView(
-                    factory = { webView },
+                    },
+                    onRelease = { webView ->
+                        safelyDestroyWebView(webView)
+                    },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(64.dp)
                 )
             }
         }
+    }
+}
+
+private fun safelyDestroyWebView(webView: WebView) {
+    runCatching {
+        webView.stopLoading()
+        webView.webChromeClient = null
+        webView.webViewClient = WebViewClient()
+        webView.onPause()
+        (webView.parent as? ViewGroup)?.removeView(webView)
+        webView.removeAllViews()
+        webView.destroy()
     }
 }
