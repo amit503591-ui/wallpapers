@@ -17,16 +17,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
 
@@ -50,7 +50,7 @@ jobs:
 
       - name: Upload unit test report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: unit-test-report
           path: app/build/reports/tests/testDebugUnitTest/
@@ -58,7 +58,7 @@ jobs:
 
       - name: Upload Lint report
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: android-lint-report
           path: app/build/reports/lint-results-debug.html
@@ -71,16 +71,16 @@ jobs:
     if: github.event_name != 'pull_request'
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
 
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.3.1'
 
@@ -95,7 +95,7 @@ jobs:
             echo "has_signing=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_signing=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not configured. Building debug APK instead."
+            echo "::notice::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not yet configured. Building debug APK; add secrets in Repository Settings -> Secrets -> Actions to produce signed release APK & Play Store AAB."
           fi
 
       - name: Decode upload keystore
@@ -122,7 +122,7 @@ jobs:
           if [ -n "$APKSIGNER" ]; then
             "$APKSIGNER" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
           else
-            echo "::warning::apksigner binary not found in ANDROID_HOME/build-tools"
+            echo "::notice::apksigner binary not found in ANDROID_HOME/build-tools"
           fi
 
       - name: Prepare debug keystore (fallback build)
@@ -148,28 +148,28 @@ jobs:
 
       - name: Upload signed release APK
         if: steps.check_secrets.outputs.has_signing == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: cutepics-walls-signed-apk
           path: app/build/outputs/apk/release/app-release.apk
 
       - name: Upload signed Play Store AAB
         if: steps.check_secrets.outputs.has_signing == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: cutepics-walls-play-store-aab
           path: app/build/outputs/bundle/release/app-release.aab
 
       - name: Upload debug APK artifact
         if: steps.check_secrets.outputs.has_signing != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: cutepics-walls-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
 
       - name: Publish GitHub Release on version tags
         if: startsWith(github.ref, 'refs/tags/v') && steps.check_secrets.outputs.has_signing == 'true'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             app/build/outputs/apk/release/app-release.apk
