@@ -12,9 +12,14 @@ import com.example.data.WallpaperStorageHelper
 import com.example.data.local.ScreensaverPreferences
 import com.example.data.local.WallpaperDatabase
 import com.example.data.remote.NetworkModule
+import com.example.model.ImageQuality
+import com.example.model.MaterialYouPalette
 import com.example.model.SavedFilter
 import com.example.model.ScreensaverConfig
+import com.example.model.StudioSettings
+import com.example.model.ThemeMode
 import com.example.model.WallpaperApplyTarget
+import com.example.model.WallpaperFilter
 import com.example.model.WallpaperItem
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,10 +53,17 @@ data class WallpaperUiState(
     val isLoadingMore: Boolean = false,
     val canLoadMore: Boolean = true,
     val lastRefreshedLabel: String? = null,
+    val isShowingOfflineCache: Boolean = false,
+    val glideCacheBytes: Long = 0L,
+    val isPreCachingAlbum: Boolean = false,
     val errorMessage: String? = null,
     val selectedWallpaperId: String? = null,
     val busyWallpaperId: String? = null,
+    val extractedPalette: MaterialYouPalette = MaterialYouPalette(),
+    val isExtractingPalette: Boolean = false,
     val screensaverConfig: ScreensaverConfig = ScreensaverConfig(),
+    val studioSettings: StudioSettings = StudioSettings(),
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val isLivePreviewActive: Boolean = false
 ) {
     val filteredExploreWallpapers: List<WallpaperItem>
@@ -105,9 +117,14 @@ private data class InternalState(
     val currentPage: Int = 1,
     val canLoadMore: Boolean = true,
     val lastRefreshedLabel: String? = null,
+    val isShowingOfflineCache: Boolean = false,
+    val glideCacheBytes: Long = 0L,
+    val isPreCachingAlbum: Boolean = false,
     val errorMessage: String? = null,
     val selectedWallpaperId: String? = null,
     val busyWallpaperId: String? = null,
+    val extractedPalette: MaterialYouPalette = MaterialYouPalette(),
+    val isExtractingPalette: Boolean = false,
     val isLivePreviewActive: Boolean = false
 )
 
@@ -128,8 +145,10 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
         val screensaverPrefs = ScreensaverPreferences(application)
 
         repository = WallpaperRepository(
+            appContext = application.applicationContext,
             apiService = NetworkModule.apiService,
             savedDao = db.savedWallpaperDao(),
+            cachedGalleryDao = db.cachedGalleryDao(),
             storageHelper = storageHelper,
             wallpaperApplier = applier,
             screensaverPreferences = screensaverPrefs
@@ -138,8 +157,10 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
         uiState = combine(
             internalState,
             repository.savedWallpapersFlow,
-            repository.screensaverConfigFlow
-        ) { state, savedList, screensaverConfig ->
+            repository.screensaverConfigFlow,
+            repository.themeModeFlow,
+            repository.studioSettingsFlow
+        ) { state, savedList, screensaverConfig, themeMode, studioSettings ->
             val savedById = savedList.associateBy { it.id }
             val mergedRemote = state.rawRemoteWallpapers.map { remote ->
                 val saved = savedById[remote.id]
@@ -187,10 +208,17 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
                 isLoadingMore = state.isLoadingMore,
                 canLoadMore = state.canLoadMore,
                 lastRefreshedLabel = state.lastRefreshedLabel,
+                isShowingOfflineCache = state.isShowingOfflineCache,
+                glideCacheBytes = state.glideCacheBytes,
+                isPreCachingAlbum = state.isPreCachingAlbum,
                 errorMessage = state.errorMessage,
                 selectedWallpaperId = state.selectedWallpaperId,
                 busyWallpaperId = state.busyWallpaperId,
+                extractedPalette = state.extractedPalette,
+                isExtractingPalette = state.isExtractingPalette,
                 screensaverConfig = screensaverConfig,
+                studioSettings = studioSettings,
+                themeMode = themeMode,
                 isLivePreviewActive = state.isLivePreviewActive
             )
         }.stateIn(
@@ -199,7 +227,27 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
             initialValue = WallpaperUiState(isLoading = true)
         )
 
-        loadInitialWallpapers()
+        hydrateFromOfflineCacheAndSync()
+    }
+
+    private fun hydrateFromOfflineCacheAndSync() {
+        viewModelScope.launch {
+            val cached = runCatching { repository.getCachedGalleryOnce() }.getOrDefault(emptyList())
+            val cacheBytes = runCatching { repository.getGlideDiskCacheBytes() }.getOrDefault(0L)
+            if (cached.isNotEmpty()) {
+                internalState.update {
+                    it.copy(
+                        rawRemoteWallpapers = cached,
+                        isLoading = false,
+                        isShowingOfflineCache = !NetworkModule.isNetworkAvailable(),
+                        glideCacheBytes = cacheBytes
+                    )
+                }
+            } else {
+                internalState.update { it.copy(glideCacheBytes = cacheBytes) }
+            }
+            loadInitialWallpapers()
+        }
     }
 
     fun selectTab(tab: AppDestination) {
@@ -234,7 +282,22 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openWallpaperDetail(item: WallpaperItem) {
-        internalState.update { it.copy(selectedWallpaperId = item.id) }
+        internalState.update {
+            it.copy(
+                selectedWallpaperId = item.id,
+                isExtractingPalette = true
+            )
+        }
+        viewModelScope.launch {
+            val palette = repository.extractMaterialYouPalette(item)
+            internalState.update { current ->
+                if (current.selectedWallpaperId == item.id) {
+                    current.copy(extractedPalette = palette, isExtractingPalette = false)
+                } else {
+                    current
+                }
+            }
+        }
     }
 
     fun closeWallpaperDetail() {
@@ -260,26 +323,48 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
                 onSuccess = { items ->
                     val timeLabel = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault())
                         .format(java.util.Date())
-                    internalState.update {
-                        it.copy(
-                            rawRemoteWallpapers = items,
+                    if (items.isNotEmpty() && query == null) {
+                        runCatching { repository.persistCachedGallery(items, replace = true) }
+                    }
+                    val cacheBytes = runCatching { repository.getGlideDiskCacheBytes() }.getOrDefault(0L)
+                    internalState.update { current ->
+                        val resolvedList = if (items.isNotEmpty() || query != null) {
+                            items
+                        } else {
+                            current.rawRemoteWallpapers
+                        }
+                        current.copy(
+                            rawRemoteWallpapers = resolvedList,
                             currentPage = 1,
                             canLoadMore = items.isNotEmpty(),
                             isLoading = false,
                             isRefreshing = false,
                             lastRefreshedLabel = timeLabel,
+                            isShowingOfflineCache = items.isEmpty() && resolvedList.isNotEmpty(),
+                            glideCacheBytes = cacheBytes,
                             errorMessage = null
                         )
                     }
                 },
                 onFailure = { error ->
-                    internalState.update {
-                        it.copy(
+                    val cacheBytes = runCatching { repository.getGlideDiskCacheBytes() }.getOrDefault(0L)
+                    internalState.update { current ->
+                        val hasCached = current.rawRemoteWallpapers.isNotEmpty()
+                        current.copy(
                             isLoading = false,
                             isRefreshing = false,
-                            errorMessage = error.localizedMessage
-                                ?: "Unable to connect to https://cutepics.24x7.hk/"
+                            isShowingOfflineCache = hasCached,
+                            glideCacheBytes = cacheBytes,
+                            errorMessage = if (hasCached) {
+                                null
+                            } else {
+                                error.localizedMessage
+                                    ?: "Unable to connect to https://cutepics.24x7.hk/"
+                            }
                         )
+                    }
+                    if (internalState.value.rawRemoteWallpapers.isNotEmpty()) {
+                        emitMessage("Offline mode — showing cached gallery")
                     }
                 }
             )
@@ -298,14 +383,19 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
             val result = repository.fetchRemoteWallpapers(page = nextPage, searchQuery = query)
             result.fold(
                 onSuccess = { newItems ->
+                    val existingIds = internalState.value.rawRemoteWallpapers.map { it.id }.toSet()
+                    val uniqueAdded = newItems.filter { it.id !in existingIds }
+                    if (uniqueAdded.isNotEmpty() && query == null) {
+                        runCatching { repository.persistCachedGallery(uniqueAdded, replace = false) }
+                    }
+                    val cacheBytes = runCatching { repository.getGlideDiskCacheBytes() }.getOrDefault(0L)
                     internalState.update { state ->
-                        val existingIds = state.rawRemoteWallpapers.map { it.id }.toSet()
-                        val uniqueAdded = newItems.filter { it.id !in existingIds }
                         state.copy(
                             rawRemoteWallpapers = state.rawRemoteWallpapers + uniqueAdded,
                             currentPage = nextPage,
                             canLoadMore = uniqueAdded.isNotEmpty(),
-                            isLoadingMore = false
+                            isLoadingMore = false,
+                            glideCacheBytes = cacheBytes
                         )
                     }
                 },
@@ -374,14 +464,31 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun applyWallpaper(item: WallpaperItem, target: WallpaperApplyTarget) {
+    fun applyWallpaper(
+        item: WallpaperItem,
+        target: WallpaperApplyTarget,
+        filter: WallpaperFilter = WallpaperFilter.NORMAL,
+        dualScreenIconBlur: Boolean = false
+    ) {
         viewModelScope.launch {
             internalState.update { it.copy(busyWallpaperId = item.id) }
-            val result = repository.applyAsWallpaper(item, target)
+            val quality = uiState.value.studioSettings.imageQuality
+            val result = repository.applyAsWallpaper(
+                item = item,
+                target = target,
+                filter = filter,
+                dualScreenIconBlur = dualScreenIconBlur,
+                quality = quality
+            )
             internalState.update { it.copy(busyWallpaperId = null) }
             result.fold(
                 onSuccess = {
-                    emitMessage(getApplication<Application>().getString(R.string.msg_wallpaper_applied))
+                    val suffix = if (dualScreenIconBlur && target != WallpaperApplyTarget.LOCK) {
+                        " (with Home Icon Blur)"
+                    } else {
+                        ""
+                    }
+                    emitMessage(getApplication<Application>().getString(R.string.msg_wallpaper_applied) + suffix)
                 },
                 onFailure = { err ->
                     emitMessage(err.localizedMessage ?: "Unable to set wallpaper")
@@ -481,6 +588,19 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch {
+            repository.updateThemeMode(mode)
+        }
+    }
+
+    fun toggleDayNightMode(isCurrentlyDark: Boolean) {
+        viewModelScope.launch {
+            val nextMode = if (isCurrentlyDark) ThemeMode.LIGHT else ThemeMode.DARK
+            repository.updateThemeMode(nextMode)
+        }
+    }
+
     fun refreshSavedVault() {
         viewModelScope.launch {
             internalState.update { it.copy(isRefreshingSaved = true) }
@@ -491,9 +611,101 @@ class WallpaperViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun setStorageQuotaMb(quotaMb: Int) {
+        viewModelScope.launch {
+            val remainingBytes = repository.updateStorageQuotaMb(quotaMb)
+            internalState.update { it.copy(glideCacheBytes = remainingBytes) }
+            emitMessage("Cache cap set to ${quotaMb} MB (LRU pruning active)")
+        }
+    }
+
+    fun setImageQuality(quality: ImageQuality) {
+        viewModelScope.launch {
+            repository.updateImageQuality(quality)
+            emitMessage("Quality set to ${quality.label}")
+        }
+    }
+
+    fun setSlideshowSpeed(seconds: Int) {
+        viewModelScope.launch {
+            repository.updateSlideshowSpeedSeconds(seconds)
+        }
+    }
+
+    fun preCacheCurrentAlbum() {
+        val currentItems = uiState.value.exploreWallpapers
+        if (currentItems.isEmpty()) {
+            emitMessage("No gallery wallpapers to pre-cache yet")
+            return
+        }
+        viewModelScope.launch {
+            internalState.update { it.copy(isPreCachingAlbum = true) }
+            val settings = uiState.value.studioSettings
+            val count = repository.preCacheAlbum(
+                items = currentItems,
+                quality = settings.imageQuality,
+                quotaMb = settings.storageQuotaMb
+            )
+            val cacheBytes = runCatching { repository.getGlideDiskCacheBytes() }.getOrDefault(0L)
+            internalState.update { it.copy(isPreCachingAlbum = false, glideCacheBytes = cacheBytes) }
+            emitMessage("Pre-cached $count wallpapers for offline browsing")
+        }
+    }
+
+    fun exportFavoritesBackup(uri: Uri) {
+        viewModelScope.launch {
+            repository.exportFavoritesToJson(uri).fold(
+                onSuccess = { count -> emitMessage("Backed up $count bookmarked wallpapers to JSON") },
+                onFailure = { err -> emitMessage(err.localizedMessage ?: "Failed to export backup") }
+            )
+        }
+    }
+
+    fun importFavoritesBackup(uri: Uri) {
+        viewModelScope.launch {
+            internalState.update { it.copy(isRefreshingSaved = true) }
+            repository.importFavoritesFromJson(uri).fold(
+                onSuccess = { count ->
+                    internalState.update { it.copy(isRefreshingSaved = false) }
+                    emitMessage("Restored $count wallpapers from backup")
+                },
+                onFailure = { err ->
+                    internalState.update { it.copy(isRefreshingSaved = false) }
+                    emitMessage(err.localizedMessage ?: "Failed to restore backup")
+                }
+            )
+        }
+    }
+
+    fun shareWallpaperToSocial(item: WallpaperItem, platform: String) {
+        viewModelScope.launch {
+            val shareText = "${item.title} — ${item.imageUrl}"
+            val encodedText = java.net.URLEncoder.encode(shareText, "UTF-8")
+            val encodedUrl = java.net.URLEncoder.encode(item.imageUrl, "UTF-8")
+            val encodedTitle = java.net.URLEncoder.encode(item.title, "UTF-8")
+
+            val webUrl = when (platform) {
+                "whatsapp" -> "https://wa.me/?text=$encodedText"
+                "telegram" -> "https://t.me/share/url?url=$encodedUrl&text=$encodedTitle"
+                "twitter" -> "https://twitter.com/intent/tweet?text=$encodedTitle&url=$encodedUrl"
+                "reddit" -> "https://www.reddit.com/submit?url=$encodedUrl&title=$encodedTitle"
+                else -> item.imageUrl
+            }
+            _events.tryEmit(
+                UiEvent.LaunchIntent(Intent(Intent.ACTION_VIEW, Uri.parse(webUrl)))
+            )
+        }
+    }
+
+    fun notifyMessage(message: String) {
+        emitMessage(message)
+    }
+
     fun clearGlideCache() {
         viewModelScope.launch {
             repository.clearImageCache()
+            val cacheBytes = runCatching { repository.getGlideDiskCacheBytes() }.getOrDefault(0L)
+            internalState.update { it.copy(glideCacheBytes = cacheBytes) }
             emitMessage(getApplication<Application>().getString(R.string.msg_cache_cleared))
         }
     }

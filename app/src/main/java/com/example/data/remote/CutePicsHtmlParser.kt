@@ -6,8 +6,8 @@ import java.security.MessageDigest
 import java.util.Locale
 
 /**
- * Extracts valid HTTPS wallpaper image URLs, titles, and categories from HTML gallery pages
- * returned by https://cutepics.24x7.hk/. Pure Kotlin, zero dynamic code loading.
+ * Extracts valid HTTPS wallpaper image URLs, post links, titles, and categories from HTML
+ * gallery indexes and post bodies returned by https://cutepics.24x7.hk/.
  */
 object CutePicsHtmlParser {
 
@@ -21,6 +21,21 @@ object CutePicsHtmlParser {
     private val anchorImageRegex = Regex(
         pattern = """<a\b[^>]*href\s*=\s*["']([^"']+\.(?:jpg|jpeg|png|webp)(?:\?[^"']*)?)["'][^>]*>""",
         options = setOf(RegexOption.IGNORE_CASE)
+    )
+
+    private val anchorHrefRegex = Regex(
+        pattern = """<a\b[^>]*href\s*=\s*["']([^"'#]+)["'][^>]*>""",
+        options = setOf(RegexOption.IGNORE_CASE)
+    )
+
+    private val h1Regex = Regex(
+        pattern = """<h1\b[^>]*>(.*?)</h1>""",
+        options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+    )
+
+    private val titleTagRegex = Regex(
+        pattern = """<title\b[^>]*>(.*?)</title>""",
+        options = setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
     )
 
     private val ogImageRegex = Regex(
@@ -54,19 +69,43 @@ object CutePicsHtmlParser {
         "analytics", "doubleclick", "ads.", "banner-ad"
     )
 
-    fun parseHtml(html: String, pageUrl: String = BASE_URL): List<WallpaperItem> {
+    private val ignoredPostPathSegments = listOf(
+        "/wp-admin", "/wp-login", "/wp-json", "/wp-content", "/wp-includes",
+        "/category/", "/tag/", "/author/", "/page/", "/feed", "/comments",
+        "/search", "/about", "/contact", "/privacy", "/terms", "/dmca", "/sitemap"
+    )
+
+    /**
+     * Parses all candidate wallpaper images inside an HTML document or post content fragment.
+     * When [postTitle] or [postCategory] is provided (e.g., from a blog post), every extracted
+     * image inherits clean post metadata.
+     */
+    fun parseHtml(
+        html: String,
+        pageUrl: String = BASE_URL,
+        postTitle: String? = null,
+        postCategory: String? = null
+    ): List<WallpaperItem> {
         val seenUrls = LinkedHashSet<String>()
         val results = mutableListOf<WallpaperItem>()
+        val cleanPostTitle = postTitle?.let { decodeHtmlEntities(it) }?.takeIf { it.length >= 2 }
+        val cleanPostCategory = postCategory?.let { decodeHtmlEntities(it) }?.takeIf { it.isNotBlank() }
+
+        fun nextTitle(fallback: String): String {
+            if (cleanPostTitle == null) return fallback
+            return if (results.isEmpty()) cleanPostTitle else "$cleanPostTitle #${results.size + 1}"
+        }
 
         // 1. Direct linked full-resolution images in <a href="...jpg/png/webp">
         anchorImageRegex.findAll(html).forEach { match ->
             val resolved = resolveHttpsUrl(match.groupValues[1], pageUrl)
             if (resolved != null && isCandidateWallpaperUrl(resolved) && seenUrls.add(resolved)) {
+                val inferredTitle = inferTitleFromUrl(resolved)
                 results.add(
                     WallpaperItem(
                         id = stableId(resolved),
-                        title = inferTitleFromUrl(resolved),
-                        category = inferCategoryFromUrl(resolved),
+                        title = nextTitle(inferredTitle),
+                        category = cleanPostCategory ?: inferCategoryFromUrl(resolved, cleanPostTitle ?: inferredTitle),
                         imageUrl = resolved,
                         thumbnailUrl = resolved,
                         sourcePageUrl = pageUrl
@@ -105,10 +144,11 @@ object CutePicsHtmlParser {
 
             val alt = attrPatterns["alt"]?.find(tag)?.groupValues?.getOrNull(1)?.trim().orEmpty()
             val titleAttr = attrPatterns["title"]?.find(tag)?.groupValues?.getOrNull(1)?.trim().orEmpty()
-            val cleanTitle = decodeHtmlEntities(
+            val rawLabel = decodeHtmlEntities(
                 when {
                     alt.length >= 3 -> alt
                     titleAttr.length >= 3 -> titleAttr
+                    cleanPostTitle != null -> nextTitle(cleanPostTitle)
                     else -> inferTitleFromUrl(fullUrl)
                 }
             )
@@ -116,8 +156,8 @@ object CutePicsHtmlParser {
             results.add(
                 WallpaperItem(
                     id = stableId(fullUrl),
-                    title = cleanTitle,
-                    category = inferCategoryFromUrl(fullUrl, cleanTitle),
+                    title = rawLabel,
+                    category = cleanPostCategory ?: inferCategoryFromUrl(fullUrl, "$cleanPostTitle $rawLabel"),
                     imageUrl = fullUrl,
                     thumbnailUrl = thumbUrl,
                     width = width,
@@ -132,11 +172,12 @@ object CutePicsHtmlParser {
             val raw = match.groupValues[1].replace("\\/", "/")
             val resolved = resolveHttpsUrl(raw, pageUrl)
             if (resolved != null && isCandidateWallpaperUrl(resolved) && seenUrls.add(resolved)) {
+                val inferred = inferTitleFromUrl(resolved)
                 results.add(
                     WallpaperItem(
                         id = stableId(resolved),
-                        title = inferTitleFromUrl(resolved),
-                        category = inferCategoryFromUrl(resolved),
+                        title = nextTitle(inferred),
+                        category = cleanPostCategory ?: inferCategoryFromUrl(resolved, cleanPostTitle ?: inferred),
                         imageUrl = resolved,
                         thumbnailUrl = resolved,
                         sourcePageUrl = pageUrl
@@ -149,11 +190,12 @@ object CutePicsHtmlParser {
         ogImageRegex.findAll(html).forEach { match ->
             val resolved = resolveHttpsUrl(match.groupValues[1], pageUrl)
             if (resolved != null && isCandidateWallpaperUrl(resolved) && seenUrls.add(resolved)) {
+                val inferred = inferTitleFromUrl(resolved)
                 results.add(
                     WallpaperItem(
                         id = stableId(resolved),
-                        title = inferTitleFromUrl(resolved),
-                        category = inferCategoryFromUrl(resolved),
+                        title = nextTitle(inferred),
+                        category = cleanPostCategory ?: inferCategoryFromUrl(resolved, cleanPostTitle ?: inferred),
                         imageUrl = resolved,
                         thumbnailUrl = resolved,
                         sourcePageUrl = pageUrl
@@ -163,6 +205,61 @@ object CutePicsHtmlParser {
         }
 
         return results
+    }
+
+    /**
+     * Discovers same-host individual post URLs linked from an index or archive HTML page
+     * so we can crawl each post and collect all images inside it.
+     */
+    fun extractPostLinks(html: String, baseUrl: String = BASE_URL, maxLinks: Int = 15): List<String> {
+        val baseHost = runCatching { URI(baseUrl).host?.lowercase(Locale.US) }.getOrNull() ?: return emptyList()
+        val normalizedBase = baseUrl.trimEnd('/')
+        val links = LinkedHashSet<String>()
+
+        anchorHrefRegex.findAll(html).forEach { match ->
+            if (links.size >= maxLinks) return@forEach
+            val resolved = resolveHttpsUrl(match.groupValues[1], baseUrl) ?: return@forEach
+            val cleaned = resolved.substringBefore("#").trimEnd('/')
+            if (cleaned.equals(normalizedBase, ignoreCase = true)) return@forEach
+
+            val uri = runCatching { URI(cleaned) }.getOrNull() ?: return@forEach
+            val host = uri.host?.lowercase(Locale.US) ?: return@forEach
+            if (host != baseHost) return@forEach
+
+            val path = (uri.path ?: "").lowercase(Locale.US)
+            if (path.isBlank() || path == "/") return@forEach
+            if (ignoredPostPathSegments.any { path.contains(it) }) return@forEach
+            if (path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") ||
+                path.endsWith(".webp") || path.endsWith(".gif") || path.endsWith(".pdf") ||
+                path.endsWith(".css") || path.endsWith(".js") || path.endsWith(".xml")
+            ) {
+                return@forEach
+            }
+            if (!uri.query.isNullOrBlank() && !uri.query.contains("p=")) return@forEach
+
+            links.add(cleaned)
+        }
+
+        return links.toList()
+    }
+
+    /**
+     * Extracts the human-readable heading or document title from a post HTML page.
+     */
+    fun extractDocumentTitle(html: String): String? {
+        val h1 = h1Regex.find(html)?.groupValues?.getOrNull(1)
+            ?.let { decodeHtmlEntities(it) }
+            ?.takeIf { it.length >= 3 }
+        if (h1 != null) return h1.take(64)
+
+        val title = titleTagRegex.find(html)?.groupValues?.getOrNull(1)
+            ?.let { decodeHtmlEntities(it) }
+            ?.substringBefore(" – ")
+            ?.substringBefore(" - ")
+            ?.substringBefore(" | ")
+            ?.trim()
+            ?.takeIf { it.length >= 3 }
+        return title?.take(64)
     }
 
     private fun parseLargestFromSrcset(srcset: String?): String? {
@@ -214,7 +311,8 @@ object CutePicsHtmlParser {
             path.endsWith(".webp") ||
             lower.contains("/wp-content/uploads/") ||
             lower.contains("/images/") ||
-            lower.contains("/wallpapers/")
+            lower.contains("/wallpapers/") ||
+            lower.contains("blogger.googleusercontent.com")
     }
 
     fun inferTitleFromUrl(url: String): String {

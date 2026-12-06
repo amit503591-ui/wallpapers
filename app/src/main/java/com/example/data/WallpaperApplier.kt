@@ -6,7 +6,9 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
+import com.example.model.ImageQuality
 import com.example.model.WallpaperApplyTarget
+import com.example.model.WallpaperFilter
 import com.example.model.WallpaperItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -16,23 +18,34 @@ class WallpaperApplier(
     private val storageHelper: WallpaperStorageHelper
 ) {
 
+    /**
+     * Applies the wallpaper with optional Aesthetic Photo Filter and Dual-Screen Icon Blur:
+     * When [dualScreenIconBlur] is enabled and [target] is BOTH, sets a softly blurred
+     * bitmap on the Home Screen (FLAG_SYSTEM) for icon legibility and a crystal-clear
+     * bitmap on the Lock Screen (FLAG_LOCK).
+     */
     suspend fun applyWallpaper(
         item: WallpaperItem,
-        target: WallpaperApplyTarget
+        target: WallpaperApplyTarget,
+        filter: WallpaperFilter = WallpaperFilter.NORMAL,
+        dualScreenIconBlur: Boolean = false,
+        quality: ImageQuality = ImageQuality.ULTRA_HD
     ) = withContext(Dispatchers.IO) {
         val wallpaperManager = WallpaperManager.getInstance(context.applicationContext)
         val displayMetrics = context.resources.displayMetrics
-        val desiredWidth = wallpaperManager.desiredMinimumWidth
-            .takeIf { it > 0 } ?: displayMetrics.widthPixels
-        val desiredHeight = wallpaperManager.desiredMinimumHeight
-            .takeIf { it > 0 } ?: displayMetrics.heightPixels
+        val desiredWidth = (wallpaperManager.desiredMinimumWidth
+            .takeIf { it > 0 } ?: displayMetrics.widthPixels)
+            .coerceAtMost(quality.maxWidth)
+        val desiredHeight = (wallpaperManager.desiredMinimumHeight
+            .takeIf { it > 0 } ?: displayMetrics.heightPixels)
+            .coerceAtMost(quality.maxHeight)
 
         val rawBitmap = storageHelper.loadBitmapForWallpaper(
             item = item,
             maxWidth = desiredWidth,
             maxHeight = desiredHeight
         )
-        val fittedBitmap = centerCropToAspect(
+        val croppedBitmap = centerCropToAspect(
             source = rawBitmap,
             targetWidth = displayMetrics.widthPixels.coerceAtLeast(720),
             targetHeight = displayMetrics.heightPixels.coerceAtLeast(1280)
@@ -40,18 +53,87 @@ class WallpaperApplier(
 
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                val flags = when (target) {
-                    WallpaperApplyTarget.HOME -> WallpaperManager.FLAG_SYSTEM
-                    WallpaperApplyTarget.LOCK -> WallpaperManager.FLAG_LOCK
-                    WallpaperApplyTarget.BOTH -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+                when (target) {
+                    WallpaperApplyTarget.HOME -> {
+                        val processed = WallpaperFilterProcessor.processBitmap(
+                            source = croppedBitmap,
+                            filter = filter,
+                            applyHomeBlur = dualScreenIconBlur
+                        )
+                        try {
+                            wallpaperManager.setBitmap(processed, null, true, WallpaperManager.FLAG_SYSTEM)
+                        } finally {
+                            if (processed != croppedBitmap && !processed.isRecycled) processed.recycle()
+                        }
+                    }
+
+                    WallpaperApplyTarget.LOCK -> {
+                        // Lock Screen always stays crystal sharp even when Dual-Screen Icon Blur is active
+                        val processed = WallpaperFilterProcessor.processBitmap(
+                            source = croppedBitmap,
+                            filter = filter,
+                            applyHomeBlur = false
+                        )
+                        try {
+                            wallpaperManager.setBitmap(processed, null, true, WallpaperManager.FLAG_LOCK)
+                        } finally {
+                            if (processed != croppedBitmap && !processed.isRecycled) processed.recycle()
+                        }
+                    }
+
+                    WallpaperApplyTarget.BOTH -> {
+                        if (dualScreenIconBlur) {
+                            val homeBlurred = WallpaperFilterProcessor.processBitmap(
+                                source = croppedBitmap,
+                                filter = filter,
+                                applyHomeBlur = true
+                            )
+                            val lockSharp = WallpaperFilterProcessor.processBitmap(
+                                source = croppedBitmap,
+                                filter = filter,
+                                applyHomeBlur = false
+                            )
+                            try {
+                                wallpaperManager.setBitmap(homeBlurred, null, true, WallpaperManager.FLAG_SYSTEM)
+                                wallpaperManager.setBitmap(lockSharp, null, true, WallpaperManager.FLAG_LOCK)
+                            } finally {
+                                if (homeBlurred != croppedBitmap && !homeBlurred.isRecycled) homeBlurred.recycle()
+                                if (lockSharp != croppedBitmap && !lockSharp.isRecycled) lockSharp.recycle()
+                            }
+                        } else {
+                            val processed = WallpaperFilterProcessor.processBitmap(
+                                source = croppedBitmap,
+                                filter = filter,
+                                applyHomeBlur = false
+                            )
+                            try {
+                                wallpaperManager.setBitmap(
+                                    processed,
+                                    null,
+                                    true,
+                                    WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+                                )
+                            } finally {
+                                if (processed != croppedBitmap && !processed.isRecycled) processed.recycle()
+                            }
+                        }
+                    }
                 }
-                wallpaperManager.setBitmap(fittedBitmap, null, true, flags)
             } else {
-                wallpaperManager.setBitmap(fittedBitmap)
+                val processed = WallpaperFilterProcessor.processBitmap(
+                    source = croppedBitmap,
+                    filter = filter,
+                    applyHomeBlur = dualScreenIconBlur && target != WallpaperApplyTarget.LOCK
+                )
+                try {
+                    wallpaperManager.setBitmap(processed)
+                } finally {
+                    if (processed != croppedBitmap && !processed.isRecycled) processed.recycle()
+                }
             }
         } finally {
-            if (fittedBitmap != rawBitmap && !fittedBitmap.isRecycled) {
-                fittedBitmap.recycle()
+            if (croppedBitmap != rawBitmap && !croppedBitmap.isRecycled) {
+                croppedBitmap.recycle()
             }
         }
     }
@@ -86,13 +168,11 @@ class WallpaperApplier(
         val yOffset: Int
 
         if (srcRatio > dstRatio) {
-            // Source is wider than display: crop sides
             cropHeight = srcHeight
             cropWidth = (srcHeight * dstRatio).toInt().coerceIn(1, srcWidth)
             xOffset = (srcWidth - cropWidth) / 2
             yOffset = 0
         } else {
-            // Source is taller than display: crop top/bottom
             cropWidth = srcWidth
             cropHeight = (srcWidth / dstRatio).toInt().coerceIn(1, srcHeight)
             xOffset = 0

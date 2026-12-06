@@ -193,7 +193,7 @@ class WallpaperStorageHelper(private val context: Context) {
             Glide.with(context.applicationContext)
                 .asBitmap()
                 .load(model)
-                .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
                 .submit(targetW, targetH)
                 .get()
         }

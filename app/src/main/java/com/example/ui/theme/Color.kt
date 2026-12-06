@@ -2,11 +2,11 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Editorial Obsidian Dark Palette
-val ObsidianBackground = Color(0xFF0E0E12)
-val SmokedSurface = Color(0xFF16161D)
-val ElevatedGraphite = Color(0xFF20202A)
-val HighGraphite = Color(0xFF2B2B38)
+// High-Contrast AMOLED Dark Palette
+val ObsidianBackground = Color(0xFF000000)
+val SmokedSurface = Color(0xFF0D0D12)
+val ElevatedGraphite = Color(0xFF171720)
+val HighGraphite = Color(0xFF242432)
 
 val LuminousCoral = Color(0xFFFF6B5B)
 val DeepCoralContainer = Color(0xFF4F1D19)

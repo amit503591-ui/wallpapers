@@ -95,4 +95,29 @@
     <string name="ad_space_placeholder_subtitle">Google Mobile Ads ready</string>
     <string name="ad_inline_label">Sponsored • Ad Space</string>
     <string name="msg_vault_refreshed">Offline vault verified</string>
+
+    <!-- Day / Night Mode -->
+    <string name="appearance_title">Appearance (Day / Night)</string>
+    <string name="theme_day">Day</string>
+    <string name="theme_night">Night</string>
+    <string name="theme_auto">Auto</string>
+    <string name="cd_toggle_theme">Switch between Day and Night mode</string>
+
+    <!-- Wallpaper Studio, Ambient Slideshow, Share & Offline Data Optimization -->
+    <string name="cd_launch_slideshow">Launch ambient fullscreen slideshow</string>
+    <string name="cd_slideshow_shuffle">Toggle random shuffle</string>
+    <string name="cd_slideshow_play_pause">Pause or resume slideshow</string>
+    <string name="cd_slideshow_next">Next wallpaper slide</string>
+    <string name="slideshow_set_wallpaper_cta">Set This Wallpaper Now</string>
+    <string name="share_sheet_title">Share Wallpaper</string>
+    <string name="share_sheet_subtitle">Share the image file directly to WhatsApp, Telegram, Instagram, or Discord, or copy its link.</string>
+    <string name="share_native_file_cta">Share Image File (Native Sheet)</string>
+    <string name="share_copy_link_cta">Copy Direct Link</string>
+    <string name="share_direct_social_label">Quick Share via Social</string>
+    <string name="backup_favorites_cta">Backup .JSON</string>
+    <string name="restore_favorites_cta">Restore .JSON</string>
+    <string name="storage_card_title">Offline Storage &amp; Data Optimization</string>
+    <string name="storage_precache_cta">Pre-Cache Current Album Offline</string>
+    <string name="storage_quota_label">Storage Quota Cap (Auto LRU Pruning)</string>
+    <string name="storage_quality_label">Resolution Quality</string>
 </resources>

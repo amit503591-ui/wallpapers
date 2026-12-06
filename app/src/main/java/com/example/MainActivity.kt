@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.model.ThemeMode
+import com.example.model.WallpaperApplyTarget
 import com.example.model.WallpaperItem
 import com.example.ui.screens.ExploreScreen
 import com.example.ui.screens.FullScreenScreensaverPreview
@@ -71,9 +74,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            CutePicsWallsTheme {
-                CutePicsWallsApp()
-            }
+            CutePicsWallsApp()
         }
     }
 }
@@ -83,6 +84,28 @@ fun CutePicsWallsApp(
     viewModel: WallpaperViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val systemInDark = isSystemInDarkTheme()
+    val isDarkTheme = when (uiState.themeMode) {
+        ThemeMode.DARK -> true
+        ThemeMode.LIGHT -> false
+        ThemeMode.SYSTEM -> systemInDark
+    }
+
+    CutePicsWallsTheme(darkTheme = isDarkTheme) {
+        CutePicsWallsScaffold(
+            viewModel = viewModel,
+            uiState = uiState,
+            isDarkTheme = isDarkTheme
+        )
+    }
+}
+
+@Composable
+private fun CutePicsWallsScaffold(
+    viewModel: WallpaperViewModel,
+    uiState: com.example.viewmodel.WallpaperUiState,
+    isDarkTheme: Boolean
+) {
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
@@ -92,6 +115,19 @@ fun CutePicsWallsApp(
         contract = ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         uri?.let { viewModel.importPhotoFromPicker(it) }
+    }
+
+    // Zero-permission SAF JSON Favorites Backup & Restore launchers
+    val backupJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        uri?.let { viewModel.exportFavoritesBackup(it) }
+    }
+
+    val restoreJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri?.let { viewModel.importFavoritesBackup(it) }
     }
 
     // Legacy Android 9 (API <= 28) write permission only; Android 10+ uses zero-permission MediaStore
@@ -235,6 +271,9 @@ fun CutePicsWallsApp(
                         when (uiState.currentTab) {
                             AppDestination.EXPLORE -> ExploreScreen(
                                 uiState = uiState,
+                                isDarkTheme = isDarkTheme,
+                                onToggleDayNight = { viewModel.toggleDayNightMode(isDarkTheme) },
+                                onLaunchSlideshow = { viewModel.setLivePreviewActive(true) },
                                 onWallpaperClick = viewModel::openWallpaperDetail,
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onCategorySelected = viewModel::selectCategory,
@@ -248,6 +287,8 @@ fun CutePicsWallsApp(
 
                             AppDestination.SAVED -> SavedOfflineScreen(
                                 uiState = uiState,
+                                isDarkTheme = isDarkTheme,
+                                onToggleDayNight = { viewModel.toggleDayNightMode(isDarkTheme) },
                                 onWallpaperClick = viewModel::openWallpaperDetail,
                                 onToggleFavorite = viewModel::toggleFavorite,
                                 onFilterSelected = viewModel::selectSavedFilter,
@@ -256,17 +297,29 @@ fun CutePicsWallsApp(
                                         PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                     )
                                 },
+                                onBackupFavoritesJson = {
+                                    backupJsonLauncher.launch("cutepics_favorites_backup.json")
+                                },
+                                onRestoreFavoritesJson = {
+                                    restoreJsonLauncher.launch(arrayOf("application/json", "text/plain"))
+                                },
                                 onRefreshVault = viewModel::refreshSavedVault
                             )
 
                             AppDestination.SCREENSAVER -> ScreensaverScreen(
                                 uiState = uiState,
+                                isDarkTheme = isDarkTheme,
+                                onToggleDayNight = { viewModel.toggleDayNightMode(isDarkTheme) },
+                                onThemeModeSelected = viewModel::setThemeMode,
                                 onOpenSystemDreamSettings = ::openSystemScreensaverSettings,
                                 onLaunchLivePreview = { viewModel.setLivePreviewActive(true) },
                                 onIntervalSelected = viewModel::setScreensaverInterval,
                                 onToggleShowClock = viewModel::setScreensaverShowClock,
                                 onToggleShuffle = viewModel::setScreensaverShuffle,
                                 onToggleWallpaperInScreensaver = viewModel::toggleScreensaverInclusion,
+                                onPreCacheAlbum = viewModel::preCacheCurrentAlbum,
+                                onStorageQuotaSelected = viewModel::setStorageQuotaMb,
+                                onImageQualitySelected = viewModel::setImageQuality,
                                 onClearGlideCache = viewModel::clearGlideCache,
                                 onRefreshPlaylist = viewModel::refreshSavedVault
                             )
@@ -276,7 +329,7 @@ fun CutePicsWallsApp(
             }
         }
 
-        // Full-Screen Wallpaper Detail Overlay
+        // Full-Screen Android Wallpaper Studio Overlay
         val selectedWallpaper = uiState.selectedWallpaper
         AnimatedVisibility(
             visible = selectedWallpaper != null,
@@ -287,29 +340,48 @@ fun CutePicsWallsApp(
                 WallpaperDetailOverlay(
                     item = selectedWallpaper,
                     isBusy = uiState.busyWallpaperId == selectedWallpaper.id,
+                    extractedPalette = uiState.extractedPalette,
+                    isExtractingPalette = uiState.isExtractingPalette,
                     onDismiss = viewModel::closeWallpaperDetail,
                     onSaveOffline = { viewModel.saveOffline(selectedWallpaper) },
                     onRemoveOffline = { viewModel.removeOffline(selectedWallpaper) },
                     onDownloadGallery = { requestGalleryDownload(selectedWallpaper) },
-                    onApplyWallpaper = { target -> viewModel.applyWallpaper(selectedWallpaper, target) },
+                    onApplyWallpaper = { target, filter, dualScreenBlur ->
+                        viewModel.applyWallpaper(
+                            item = selectedWallpaper,
+                            target = target,
+                            filter = filter,
+                            dualScreenIconBlur = dualScreenBlur
+                        )
+                    },
                     onSystemCropWallpaper = { viewModel.openSystemCropWallpaper(selectedWallpaper) },
                     onToggleScreensaver = { viewModel.toggleScreensaverInclusion(selectedWallpaper) },
                     onOpenDreamSettings = ::openSystemScreensaverSettings,
                     onToggleFavorite = { viewModel.toggleFavorite(selectedWallpaper) },
-                    onShare = { viewModel.shareWallpaper(selectedWallpaper) }
+                    onNativeShareFile = { viewModel.shareWallpaper(selectedWallpaper) },
+                    onSocialShare = { platform -> viewModel.shareWallpaperToSocial(selectedWallpaper, platform) },
+                    onNotifyMessage = viewModel::notifyMessage
                 )
             }
         }
 
-        // Full-Screen Live Screensaver Preview Overlay
+        // Ambient Fullscreen Slideshow Mode Overlay
         AnimatedVisibility(
             visible = uiState.isLivePreviewActive,
             enter = fadeIn(),
             exit = fadeOut()
         ) {
+            val slideshowItems = uiState.screensaverPlaylist.ifEmpty {
+                uiState.filteredExploreWallpapers.ifEmpty { uiState.savedWallpapers }
+            }
             FullScreenScreensaverPreview(
-                playlist = uiState.screensaverPlaylist,
+                playlist = slideshowItems,
                 config = uiState.screensaverConfig,
+                speedSeconds = uiState.studioSettings.slideshowSpeedSeconds,
+                onSpeedSelected = viewModel::setSlideshowSpeed,
+                onSetCurrentWallpaper = { activeSlide ->
+                    viewModel.applyWallpaper(activeSlide, WallpaperApplyTarget.BOTH)
+                },
                 onDismiss = { viewModel.setLivePreviewActive(false) }
             )
         }

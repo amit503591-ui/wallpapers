@@ -31,8 +31,11 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BrightnessAuto
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CleaningServices
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Security
@@ -74,6 +77,14 @@ import androidx.compose.ui.unit.dp
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.example.R
+import androidx.compose.material.icons.filled.CloudDownload
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.LinearProgressIndicator
+import com.example.model.ImageQuality
+import com.example.model.ThemeMode
 import com.example.model.WallpaperItem
 import com.example.ui.components.AppGalleryFooter
 import com.example.ui.components.AppSectionHeader
@@ -88,12 +99,18 @@ import java.util.Locale
 @Composable
 fun ScreensaverScreen(
     uiState: WallpaperUiState,
+    isDarkTheme: Boolean,
+    onToggleDayNight: () -> Unit,
+    onThemeModeSelected: (ThemeMode) -> Unit,
     onOpenSystemDreamSettings: () -> Unit,
     onLaunchLivePreview: () -> Unit,
     onIntervalSelected: (Int) -> Unit,
     onToggleShowClock: (Boolean) -> Unit,
     onToggleShuffle: (Boolean) -> Unit,
     onToggleWallpaperInScreensaver: (WallpaperItem) -> Unit,
+    onPreCacheAlbum: () -> Unit,
+    onStorageQuotaSelected: (Int) -> Unit,
+    onImageQualitySelected: (ImageQuality) -> Unit,
     onClearGlideCache: () -> Unit,
     onRefreshPlaylist: () -> Unit,
     modifier: Modifier = Modifier
@@ -106,7 +123,9 @@ fun ScreensaverScreen(
     Column(modifier = modifier.fillMaxSize()) {
         AppSectionHeader(
             title = stringResource(R.string.screensaver_title),
-            subtitle = stringResource(R.string.screensaver_subtitle)
+            subtitle = stringResource(R.string.screensaver_subtitle),
+            isDarkTheme = isDarkTheme,
+            onToggleDayNight = onToggleDayNight
         )
 
         PullToRefreshBox(
@@ -277,6 +296,46 @@ fun ScreensaverScreen(
                             modifier = Modifier.testTag("screensaver_shuffle_switch")
                         )
                     }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Text(
+                        text = stringResource(R.string.appearance_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val themeOptions = listOf(
+                            Triple(ThemeMode.LIGHT, R.string.theme_day, Icons.Filled.LightMode),
+                            Triple(ThemeMode.DARK, R.string.theme_night, Icons.Filled.DarkMode),
+                            Triple(ThemeMode.SYSTEM, R.string.theme_auto, Icons.Filled.BrightnessAuto)
+                        )
+                        themeOptions.forEach { (mode, labelRes, icon) ->
+                            FilterChip(
+                                selected = uiState.themeMode == mode,
+                                onClick = { onThemeModeSelected(mode) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                label = { Text(stringResource(labelRes)) },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
+                                    selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier.testTag("theme_chip_${mode.name.lowercase()}")
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -327,6 +386,161 @@ fun ScreensaverScreen(
                             ScreensaverQueueTile(
                                 item = wallpaper,
                                 onToggle = { onToggleWallpaperInScreensaver(wallpaper) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Dual-Layer Offline Storage & Data Optimization Card
+        item {
+            val studio = uiState.studioSettings
+            val cacheMb = uiState.glideCacheBytes / (1024.0 * 1024.0)
+            val quotaMb = studio.storageQuotaMb.coerceAtLeast(50)
+            val usageFraction = (cacheMb / quotaMb.toDouble()).toFloat().coerceIn(0f, 1f)
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 680.dp),
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                tonalElevation = 2.dp
+            ) {
+                Column(
+                    modifier = Modifier.padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Storage,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.storage_card_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+
+                    // Live Disk Cache Quota Progress
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Disk Cache + Room Index",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = String.format(Locale.US, "%.1f MB / %d MB", cacheMb, quotaMb),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        LinearProgressIndicator(
+                            progress = { usageFraction },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(50)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                        )
+                    }
+
+                    // Pre-Cache Current Album Button
+                    FilledTonalButton(
+                        onClick = onPreCacheAlbum,
+                        enabled = !uiState.isPreCachingAlbum,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("precache_album_button")
+                    ) {
+                        if (uiState.isPreCachingAlbum) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Pre-caching album offline…")
+                        } else {
+                            Icon(
+                                imageVector = Icons.Filled.CloudDownload,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.storage_precache_cta))
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // Storage Quota Cap (50MB, 100MB, 250MB, 500MB)
+                    Text(
+                        text = stringResource(R.string.storage_quota_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val quotas = listOf(50, 100, 250, 500)
+                        items(quotas, key = { it }) { mb ->
+                            FilterChip(
+                                selected = studio.storageQuotaMb == mb,
+                                onClick = { onStorageQuotaSelected(mb) },
+                                label = { Text("${mb}MB") },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier.testTag("quota_chip_${mb}mb")
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // Resolution Quality Switcher (Ultra HD, FHD 1080p, Data Saver 720p)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.HighQuality,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.storage_quality_label),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(ImageQuality.entries, key = { it.name }) { quality ->
+                            FilterChip(
+                                selected = studio.imageQuality == quality,
+                                onClick = { onImageQualitySelected(quality) },
+                                label = { Text(quality.label) },
+                                shape = RoundedCornerShape(50),
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                    selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                                ),
+                                modifier = Modifier.testTag("quality_chip_${quality.name.lowercase()}")
                             )
                         }
                     }

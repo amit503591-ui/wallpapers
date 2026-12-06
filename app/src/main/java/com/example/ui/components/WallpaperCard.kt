@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.bumptech.glide.integration.compose.CrossFade
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
+import com.bumptech.glide.load.DecodeFormat
 import com.bumptech.glide.load.engine.DiskCacheStrategy
 import com.example.R
 import com.example.model.WallpaperItem
@@ -71,7 +72,9 @@ fun WallpaperMasonryCard(
                 modifier = Modifier.fillMaxSize()
             ) { requestBuilder ->
                 requestBuilder
-                    .diskCacheStrategy(DiskCacheStrategy.AUTOMATIC)
+                    .diskCacheStrategy(DiskCacheStrategy.ALL)
+                    .format(DecodeFormat.PREFER_RGB_565)
+                    .skipMemoryCache(false)
                     .centerCrop()
             }
 

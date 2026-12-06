@@ -4,8 +4,31 @@ import com.squareup.moshi.Json
 import com.squareup.moshi.JsonClass
 
 @JsonClass(generateAdapter = true)
-data class WpMediaDto(
+data class WpPostDto(
     val id: Long,
+    val link: String? = null,
+    val title: WpRenderedDto? = null,
+    val content: WpRenderedDto? = null,
+    val excerpt: WpRenderedDto? = null,
+    @Json(name = "_embedded") val embedded: WpEmbeddedDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class WpEmbeddedDto(
+    @Json(name = "wp:featuredmedia") val featuredMedia: List<WpMediaDto>? = null,
+    @Json(name = "wp:term") val terms: List<List<WpTermDto>>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class WpTermDto(
+    val id: Long? = null,
+    val name: String? = null,
+    val taxonomy: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class WpMediaDto(
+    val id: Long = 0L,
     @Json(name = "source_url") val sourceUrl: String? = null,
     @Json(name = "mime_type") val mimeType: String? = null,
     @Json(name = "alt_text") val altText: String? = null,
@@ -31,6 +54,42 @@ data class WpMediaSizeDto(
     @Json(name = "source_url") val sourceUrl: String? = null,
     val width: Int? = null,
     val height: Int? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BloggerFeedEnvelopeDto(
+    val feed: BloggerFeedDto? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BloggerFeedDto(
+    val entry: List<BloggerEntryDto>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BloggerEntryDto(
+    val id: BloggerTextDto? = null,
+    val title: BloggerTextDto? = null,
+    val content: BloggerTextDto? = null,
+    val summary: BloggerTextDto? = null,
+    val category: List<BloggerCategoryDto>? = null,
+    val link: List<BloggerLinkDto>? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BloggerTextDto(
+    @Json(name = "\$t") val text: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BloggerCategoryDto(
+    val term: String? = null
+)
+
+@JsonClass(generateAdapter = true)
+data class BloggerLinkDto(
+    val rel: String? = null,
+    val href: String? = null
 )
 
 @JsonClass(generateAdapter = true)

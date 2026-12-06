@@ -79,3 +79,9 @@ data class ScreensaverConfig(
     val showClock: Boolean = true,
     val shuffle: Boolean = false
 )
+
+enum class ThemeMode {
+    SYSTEM,
+    LIGHT,
+    DARK
+}

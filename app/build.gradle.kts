@@ -108,6 +108,7 @@ dependencies {
   // implementation(libs.coil.compose)
   implementation(libs.glide)
   implementation(libs.glide.compose)
+  implementation(libs.glide.okhttp3.integration)
   // implementation(libs.play.services.ads)
   implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)

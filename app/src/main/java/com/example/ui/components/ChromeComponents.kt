@@ -28,11 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CloudDone
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -67,6 +70,8 @@ fun AppSectionHeader(
     subtitle: String,
     modifier: Modifier = Modifier,
     showSecurityBadge: Boolean = false,
+    isDarkTheme: Boolean? = null,
+    onToggleDayNight: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {}
 ) {
     Surface(
@@ -128,9 +133,24 @@ fun AppSectionHeader(
                 }
 
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    content = actions
-                )
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (isDarkTheme != null && onToggleDayNight != null) {
+                        IconButton(
+                            onClick = onToggleDayNight,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("theme_mode_toggle")
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode,
+                                contentDescription = stringResource(R.string.cd_toggle_theme),
+                                tint = MaterialTheme.colorScheme.secondary
+                            )
+                        }
+                    }
+                    actions()
+                }
             }
             HorizontalDivider(
                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
@@ -148,6 +168,7 @@ fun ExploreFeedHeaderBanner(
     totalOnlineCount: Int,
     savedOfflineCount: Int,
     lastUpdatedLabel: String?,
+    isOfflineCache: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Surface(
@@ -182,10 +203,10 @@ fun ExploreFeedHeaderBanner(
                     verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
-                        text = if (lastUpdatedLabel != null) {
-                            stringResource(R.string.header_synced_at, lastUpdatedLabel)
-                        } else {
-                            stringResource(R.string.header_pull_hint)
+                        text = when {
+                            isOfflineCache -> "Instant Offline Cache Active"
+                            lastUpdatedLabel != null -> stringResource(R.string.header_synced_at, lastUpdatedLabel)
+                            else -> stringResource(R.string.header_pull_hint)
                         },
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurface
@@ -199,7 +220,11 @@ fun ExploreFeedHeaderBanner(
 
                 Surface(
                     shape = RoundedCornerShape(50),
-                    color = MaterialTheme.colorScheme.primaryContainer
+                    color = if (isOfflineCache) {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    }
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -209,13 +234,21 @@ fun ExploreFeedHeaderBanner(
                         Icon(
                             imageVector = Icons.Filled.CloudDone,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = if (isOfflineCache) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            },
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
-                            text = "HTTPS",
+                            text = if (isOfflineCache) "OFFLINE" else "HTTPS",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = if (isOfflineCache) {
+                                MaterialTheme.colorScheme.onSecondaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            }
                         )
                     }
                 }
@@ -432,13 +465,13 @@ fun FooterWebAdSlot(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = false
-                            databaseEnabled = false
                             allowFileAccess = false
                             allowContentAccess = false
                             @Suppress("DEPRECATION")
                             allowFileAccessFromFileURLs = false
                             @Suppress("DEPRECATION")
                             allowUniversalAccessFromFileURLs = false
+                            @Suppress("DEPRECATION")
                             setGeolocationEnabled(false)
                             javaScriptCanOpenWindowsAutomatically = false
                             setSupportMultipleWindows(true)
