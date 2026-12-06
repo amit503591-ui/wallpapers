@@ -28,7 +28,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.3.1'
+          gradle-version: 'current'
 
       - name: Prepare debug keystore
         run: |
@@ -82,7 +82,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
         with:
-          gradle-version: '9.3.1'
+          gradle-version: 'current'
 
       - name: Validate signing secrets
         id: check_secrets
@@ -95,7 +95,7 @@ jobs:
             echo "has_signing=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_signing=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not yet configured. Building debug APK; add secrets in Repository Settings -> Secrets -> Actions to produce signed release APK & Play Store AAB."
+            echo "Info: Release signing secrets (KEYSTORE_BASE64, STORE_PASSWORD, KEY_PASSWORD) are not yet configured. Building debug APK; add secrets in Repository Settings -> Secrets -> Actions to produce signed release APK & Play Store AAB."
           fi
 
       - name: Decode upload keystore
