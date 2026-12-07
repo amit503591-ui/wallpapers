@@ -105,15 +105,15 @@ gradle :app:lintDebug
 
 ---
 
-## Automated CI/CD (GitHub Actions Signed APK & Play Store AAB)
+## Automated CI/CD (GitHub Actions Auto Signed APK Release)
 
-The workflow at `.github/workflows/android-release.yml` automatically runs on pushes to `main`/`master`, pull requests, and `v*` version tags:
+The workflow at `.github/workflows/android-release.yml` automatically runs on every push to `main`/`master`, every `v*` version tag, and manual `workflow_dispatch` runs:
 
-1. **Unit Tests & Lint Job** (JDK 21 + Gradle 9.3.1): Runs `:app:testDebugUnitTest` and `:app:lintDebug` and uploads test & lint HTML reports.
-2. **Signed Release Build Job**: Decodes your upload keystore, builds signed `app-release.apk` and Play Store `app-release.aab`, verifies the APK signature with `apksigner`, shreds the temporary keystore, uploads artifacts, and publishes a GitHub Release on `v*` tags.
+1. **Unit Tests & Lint Job** (JDK 21 + latest Gradle): Runs `:app:testDebugUnitTest` and `:app:lintDebug` and uploads test & lint HTML reports.
+2. **Build & Auto-Publish Signed Release Job**: Signs and builds `CutePicsWalls-<tag>-signed.apk` and `CutePicsWalls-<tag>-play-store.aab`, verifies the APK signature with `apksigner`, generates `SHA256SUMS.txt`, deletes the temporary keystore, uploads workflow artifacts, and **automatically publishes a GitHub Release** (using your `v*` tag or auto-versioned `v1.0.<run_number>`).
 
-### Required GitHub Repository Secrets
-Add these secrets under **Repository Settings → Secrets and variables → Actions** (see `PLAY_STORE_AND_CI_GUIDE.md` for full keystore generation steps):
+### Production Google Play Signing Secrets (Recommended)
+Add these secrets under **Repository Settings → Secrets and variables → Actions** (see `PLAY_STORE_AND_CI_GUIDE.md` for keystore generation steps):
 
 | Secret Name | Description |
 | --- | --- |
@@ -121,4 +121,4 @@ Add these secrets under **Repository Settings → Secrets and variables → Acti
 | `STORE_PASSWORD` | Keystore password |
 | `KEY_PASSWORD` | Upload key (`upload` alias) password |
 
-*(If signing secrets are not configured yet, the workflow automatically falls back to building and uploading a debug APK so CI stays green.)*
+*(Before production secrets are added, the workflow signs releases using the repository's consistent CI keystore so auto-published GitHub Releases still deliver installable signed APKs immediately.)*
